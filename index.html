@@ -1,0 +1,354 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Songo - Version 1 (local)</title>
+<style>
+  :root{
+    --cream:#f5efe3;
+    --board:#f3e2bb;
+    --seed1:#caa06c;
+    --seed2:#b9854f;
+    --green:#3f9142;
+    --red:#c0392b;
+    --dark:#1c2230;
+  }
+  *{box-sizing:border-box;font-family: 'Segoe UI', Arial, sans-serif;}
+  body{margin:0;background:var(--cream);padding:24px;}
+  .topbar{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;flex-wrap:wrap;gap:10px;}
+  .title small{display:block;color:#888;font-size:12px;letter-spacing:1px;font-weight:600;}
+  .title h1{margin:2px 0 0;font-size:32px;}
+  .controls{display:flex;align-items:center;gap:10px;flex-wrap:wrap;}
+  .tour-box{background:#fdfbf6;border:1px solid #e3dccb;border-radius:10px;padding:8px 18px;text-align:center;min-width:90px;}
+  .tour-box small{color:#888;font-size:11px;letter-spacing:1px;font-weight:600;}
+  .tour-box .val{font-weight:700;font-size:20px;}
+  button{border:none;border-radius:8px;padding:10px 18px;font-weight:600;font-size:14px;cursor:pointer;}
+  .btn-light{background:#fdfbf6;border:1px solid #e3dccb;}
+  .btn-dark{background:var(--dark);color:#fff;}
+  .btn-abandon{background:var(--red);color:#fff;}
+  .main{display:flex;gap:14px;align-items:stretch;flex-wrap:wrap;}
+  .score-box{background:#fdfbf6;border:1px solid #e3dccb;border-radius:14px;padding:24px 18px;text-align:center;width:150px;}
+  .score-box h3{margin:0 0 16px;font-weight:600;color:#444;}
+  .score-box .score{font-size:40px;font-weight:800;}
+  .score-box.nord .score{color:#2e5fd9;}
+  .score-box.sud .score{color:#c06b2e;}
+  .score-box .label{font-size:11px;letter-spacing:1px;color:#999;margin-top:6px;font-weight:700;}
+  .board{flex:1;background:linear-gradient(180deg,#f7e9c8,#f0dcae);border-radius:14px;padding:24px;min-width:300px;}
+  .row{display:flex;justify-content:space-between;gap:10px;margin-bottom:10px;}
+  .cell{width:90px;height:90px;border-radius:50%;background:radial-gradient(circle at 35% 30%, var(--seed1), var(--seed2));
+        display:flex;flex-direction:column;align-items:center;justify-content:center;color:#2a1c10;
+        border:3px solid transparent;font-weight:800;font-size:26px;cursor:default;transition:transform .1s;}
+  .cell .lbl{font-size:11px;font-weight:700;margin-top:2px;}
+  .cell.empty{border-color:var(--red);}
+  .cell.playable{border-color:var(--green);cursor:pointer;}
+  .cell.playable:hover{transform:scale(1.06);}
+  .center-label{text-align:center;font-weight:700;color:#7a6b50;margin:4px 0 10px;}
+  .info{display:flex;gap:14px;margin-top:14px;flex-wrap:wrap;}
+  .info-box{background:#fdfbf6;border:1px solid #e3dccb;border-radius:14px;padding:18px;flex:1;min-width:260px;}
+  .info-box h4{margin:0 0 10px;font-size:11px;letter-spacing:1px;color:#999;font-weight:700;}
+  .info-box .msg{font-weight:700;}
+  #historique{max-height:160px;overflow-y:auto;font-size:14px;color:#555;}
+  #historique div{padding:4px 0;border-bottom:1px solid #f0ebe0;}
+  .end-banner{margin-top:14px;background:#222;color:#fff;border-radius:10px;padding:14px 18px;font-weight:700;text-align:center;}
+</style>
+</head>
+<body>
+
+<div class="topbar">
+  <div class="title">
+    <small>VERSION 1 LOCALE</small>
+    <h1>Songo</h1>
+  </div>
+  <div class="controls">
+    <div class="tour-box">
+      <small>TOUR</small>
+      <div class="val" id="tourVal">Nord</div>
+    </div>
+    <button class="btn-light" id="btnAnnuler">Annuler</button>
+    <button class="btn-dark" id="btnNouvelle">Nouvelle partie</button>
+    <button class="btn-abandon" id="btnAbandon">Abandon</button>
+  </div>
+</div>
+
+<div class="main">
+  <div class="score-box nord">
+    <h3>Nord</h3>
+    <div class="score" id="scoreNord">0</div>
+    <div class="label">GRAINES</div>
+  </div>
+
+  <div class="board">
+    <div class="row" id="rowNord"></div>
+    <div class="center-label" id="centerLabel">Partie en cours</div>
+    <div class="row" id="rowSud"></div>
+  </div>
+
+  <div class="score-box sud">
+    <h3>Sud</h3>
+    <div class="score" id="scoreSud">0</div>
+    <div class="label">GRAINES</div>
+  </div>
+</div>
+
+<div class="info">
+  <div class="info-box">
+    <h4>DERNIER COUP</h4>
+    <div class="msg" id="dernierCoup">Aucun coup joué.</div>
+  </div>
+  <div class="info-box">
+    <h4>HISTORIQUE</h4>
+    <div id="historique"></div>
+  </div>
+</div>
+
+<div id="endBanner" style="display:none" class="end-banner"></div>
+
+<script>
+/* ===================== MOTEUR SONGHO ===================== */
+/* Indices plateau : 0-6 = N1..N7 (Nord), 7-13 = S1..S7 (Sud)
+   Ordre de semaille circulaire : N1->N2->...->N7->S1->...->S7->N1 */
+
+function nomCase(idx){
+  return idx<=6 ? "N"+(idx+1) : "S"+(idx-6);
+}
+function ownRange(player){ return player==='Nord' ? [0,6] : [7,13]; }
+function oppRange(player){ return player==='Nord' ? [7,13] : [0,6]; }
+function firstAdverse(player){ return player==='Nord' ? 7 : 0; }
+
+function applyMove(state, houseIdx){
+  let board = state.board.slice();
+  let player = state.tour;
+  let seeds = board[houseIdx];
+  board[houseIdx] = 0;
+  let [os, oe] = oppRange(player);
+  let lastPos;
+
+  if(seeds <= 13){
+    for(let i=1;i<=seeds;i++){
+      board[(houseIdx+i)%14]++;
+    }
+    lastPos = (houseIdx+seeds)%14;
+  } else {
+    // GRENIER : tour complet sans la case source, puis reste uniquement chez l'adversaire
+    let pos = houseIdx;
+    for(let i=1;i<=13;i++){
+      pos = (houseIdx+i)%14;
+      board[pos]++;
+    }
+    lastPos = pos;
+    let remaining = seeds - 13;
+    while(remaining > 0){
+      pos = (pos+1)%14;
+      if(pos>=os && pos<=oe){
+        board[pos]++;
+        remaining--;
+        lastPos = pos;
+      }
+    }
+  }
+
+  let capturedHouses = [];
+  if(lastPos>=os && lastPos<=oe){
+    let fa = firstAdverse(player);
+    let val = board[lastPos];
+    if(lastPos === fa){
+      // case adverse protégée : prise seule interdite,
+      // sauf cas particulier du grenier (atterrissage direct)
+      if(seeds>13 && (val===2||val===3||val===4)){
+        capturedHouses.push(lastPos);
+      }
+    } else {
+      for(let p=lastPos; p>=fa; p--){
+        if(board[p]===2||board[p]===3||board[p]===4){
+          capturedHouses.push(p);
+        } else break;
+      }
+    }
+    // règle anti-affamement
+    let oppTotal=0;
+    for(let p=os;p<=oe;p++) oppTotal += board[p];
+    let capTotal = capturedHouses.reduce((a,p)=>a+board[p],0);
+    if(capturedHouses.length>0 && capTotal===oppTotal){
+      capturedHouses = [];
+    }
+  }
+
+  let gained = 0;
+  capturedHouses.forEach(p=>{ gained += board[p]; board[p]=0; });
+
+  let scores = {...state.scores};
+  scores[player] += gained;
+
+  return { board, scores, gained, capturedHouses, lastPos, seeds };
+}
+
+function getValidHouses(state){
+  let player = state.tour;
+  let [s,e] = ownRange(player);
+  let [os,oe] = oppRange(player);
+  let houses = [];
+  for(let i=s;i<=e;i++) if(state.board[i]>0) houses.push(i);
+
+  let oppTotal=0;
+  for(let p=os;p<=oe;p++) oppTotal += state.board[p];
+
+  if(oppTotal===0){
+    // solidarité : il faut nourrir le camp adverse
+    let counts = houses.map(h=>{
+      let seeds = state.board[h];
+      let count=0;
+      for(let i=1;i<=Math.min(seeds,13);i++){
+        let pos=(h+i)%14;
+        if(pos>=os && pos<=oe) count++;
+      }
+      if(seeds>13) count += (seeds-13);
+      return {h,count};
+    });
+    let geq7 = counts.filter(c=>c.count>=7);
+    if(geq7.length>0) return geq7.map(c=>c.h);
+    let maxC = Math.max(0,...counts.map(c=>c.count));
+    if(maxC>0) return counts.filter(c=>c.count===maxC).map(c=>c.h);
+    return [];
+  }
+  return houses;
+}
+
+function isGameOver(state){
+  if(state.scores.Nord>=40 || state.scores.Sud>=40) return true;
+  let total = state.board.reduce((a,b)=>a+b,0);
+  if(total<10) return true;
+  if(getValidHouses(state).length===0) return true;
+  return false;
+}
+
+function finaliserScores(state){
+  let scores = {...state.scores};
+  for(let i=0;i<=6;i++) scores.Nord += state.board[i];
+  for(let i=7;i<=13;i++) scores.Sud += state.board[i];
+  return scores;
+}
+
+/* ===================== ETAT & INTERFACE ===================== */
+let state, history, tourNum, gameOver;
+
+function initState(){
+  state = {
+    board: [5,5,5,5,5,5,5, 5,5,5,5,5,5,5],
+    scores: {Nord:0, Sud:0},
+    tour: 'Nord'
+  };
+  history = [];
+  tourNum = 0;
+  gameOver = false;
+  document.getElementById('dernierCoup').textContent = "Aucun coup joué.";
+  document.getElementById('historique').innerHTML = "";
+  document.getElementById('endBanner').style.display='none';
+  render();
+}
+
+function render(){
+  document.getElementById('scoreNord').textContent = state.scores.Nord;
+  document.getElementById('scoreSud').textContent = state.scores.Sud;
+  document.getElementById('tourVal').textContent = state.tour;
+  document.getElementById('tourVal').style.color = state.tour==='Nord' ? '#2e5fd9' : '#c06b2e';
+
+  let valid = gameOver ? [] : getValidHouses(state);
+
+  let rowNord = document.getElementById('rowNord');
+  let rowSud = document.getElementById('rowSud');
+  rowNord.innerHTML = '';
+  rowSud.innerHTML = '';
+
+  for(let i=0;i<=6;i++){
+    rowNord.appendChild(makeCell(i, valid));
+  }
+  for(let i=13;i>=7;i--){
+    rowSud.appendChild(makeCell(i, valid));
+  }
+}
+
+function makeCell(idx, valid){
+  let div = document.createElement('div');
+  let seeds = state.board[idx];
+  div.className = 'cell';
+  if(seeds===0) div.classList.add('empty');
+  if(valid.includes(idx)) div.classList.add('playable');
+  div.innerHTML = `<div>${seeds}</div><div class="lbl">${nomCase(idx)}</div>`;
+  if(valid.includes(idx)){
+    div.addEventListener('click', ()=>jouer(idx));
+  }
+  return div;
+}
+
+function jouer(idx){
+  if(gameOver) return;
+  history.push(JSON.parse(JSON.stringify(state)));
+  let player = state.tour;
+  let res = applyMove(state, idx);
+  state.board = res.board;
+  state.scores = res.scores;
+
+  tourNum++;
+  let msg = `${player} joue ${nomCase(idx)}, derniere graine en ${nomCase(res.lastPos)}, ${res.gained} graine(s) capturee(s).`;
+  document.getElementById('dernierCoup').textContent = msg;
+  addHistorique(`Tour ${tourNum} : ${player} joue ${nomCase(idx)}, capture ${res.gained}.`);
+
+  state.tour = (player==='Nord') ? 'Sud' : 'Nord';
+
+  if(isGameOver(state)){
+    state.scores = finaliserScores(state);
+    state.board = [0,0,0,0,0,0,0,0,0,0,0,0,0,0];
+    finir();
+  }
+  render();
+}
+
+function addHistorique(txt){
+  let h = document.getElementById('historique');
+  let d = document.createElement('div');
+  d.textContent = txt;
+  h.insertBefore(d, h.firstChild);
+}
+
+function finir(){
+  gameOver = true;
+  let banner = document.getElementById('endBanner');
+  let n = state.scores.Nord, s = state.scores.Sud;
+  let txt;
+  if(n>s) txt = `Partie terminee. Nord gagne (${n} - ${s}).`;
+  else if(s>n) txt = `Partie terminee. Sud gagne (${s} - ${n}).`;
+  else txt = `Partie terminee. Match nul (${n} - ${s}).`;
+  banner.textContent = txt;
+  banner.style.display='block';
+}
+
+document.getElementById('btnAnnuler').addEventListener('click', ()=>{
+  if(history.length===0 || gameOver) return;
+  state = history.pop();
+  tourNum = Math.max(0, tourNum-1);
+  let h = document.getElementById('historique');
+  if(h.firstChild) h.removeChild(h.firstChild);
+  document.getElementById('dernierCoup').textContent = "Dernier coup annule.";
+  render();
+});
+
+document.getElementById('btnNouvelle').addEventListener('click', initState);
+
+document.getElementById('btnAbandon').addEventListener('click', ()=>{
+  if(gameOver) return;
+  let abandon = state.tour;
+  let gagnant = abandon==='Nord' ? 'Sud' : 'Nord';
+  document.getElementById('dernierCoup').textContent = `${abandon} abandonne la partie.`;
+  addHistorique(`${abandon} a abandonne.`);
+  gameOver = true;
+  let banner = document.getElementById('endBanner');
+  banner.textContent = `Partie terminee. ${abandon} a abandonne. ${gagnant} gagne.`;
+  banner.style.display='block';
+  render();
+});
+
+initState();
+</script>
+</body>
+</html>
